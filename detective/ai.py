@@ -13,6 +13,7 @@ account ID never leave the machine.
 
 import json
 import os
+import urllib.error
 import urllib.request
 
 from .report import CHECK_TITLES, total_monthly
@@ -71,5 +72,10 @@ def summarize(findings: list[Finding]) -> tuple[str, str]:
         with urllib.request.urlopen(req, timeout=30) as resp:
             text = json.load(resp)["choices"][0]["message"]["content"].strip()
         return text, f"AI ({model})"
-    except Exception as exc:  # network, quota, bad model name: the report still works
-        return rule_based_summary(findings) + f"\n\n_(AI summary unavailable: {type(exc).__name__})_", "rule-based"
+    except urllib.error.HTTPError as exc:  # the API answered with an error: say which
+        reason = exc.read().decode(errors="replace")[:200]
+        note = f"HTTP {exc.code}: {reason}"
+    except Exception as exc:  # network down, timeout, unexpected response shape
+        note = type(exc).__name__
+    # Either way the report still works, with the rule-based summary.
+    return rule_based_summary(findings) + f"\n\n_(AI summary unavailable: {note})_", "rule-based"

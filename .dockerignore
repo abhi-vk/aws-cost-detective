@@ -6,3 +6,5 @@ infra
 __pycache__
 *.md
 report.*
+.env
+.env.*
