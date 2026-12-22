@@ -1,0 +1,3 @@
+-r requirements.txt
+pytest==9.*
+moto[ec2,cloudwatch]==5.*

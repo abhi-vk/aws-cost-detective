@@ -1,0 +1,47 @@
+name: Weekly cost scan
+
+on:
+  schedule:
+    - cron: "30 3 * * 1" # Mondays 03:30 UTC = 09:00 IST
+  workflow_dispatch: # "Run workflow" button, for a scan on demand
+
+permissions:
+  contents: read
+  id-token: write # OIDC token for AWS; no keys stored anywhere
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      AWS_REGION: ap-southeast-2
+      # Read-only role (infra/). Not a secret: it only trusts this repo's main branch.
+      AWS_ROLE_ARN: arn:aws:iam::179923444604:role/cost-detective-readonly
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Get read-only AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Scan
+        env:
+          # Optional. Without it the summary is rule-based.
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: |
+          python -m detective --region "$AWS_REGION" --output report.md --json report.json
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the report
+        uses: actions/upload-artifact@v7
+        with:
+          name: cost-report
+          path: report.*
+          retention-days: 30
