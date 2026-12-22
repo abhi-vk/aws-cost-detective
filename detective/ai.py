@@ -1,11 +1,11 @@
 """Plain-English summary of the findings, from an LLM if one is configured.
 
-Works with any OpenAI-compatible chat API. Default: Hugging Face Inference
-Providers (free monthly credits). Groq or Gemini work too: change the env vars.
+Works with any OpenAI-compatible chat API. Default: Groq (free tier, no card).
+Hugging Face, Gemini or OpenAI work too: change the env vars.
 
-  LLM_API_KEY   token (for Hugging Face: an HF access token)   no key -> rule-based
-  LLM_BASE_URL  default https://router.huggingface.co/v1
-  LLM_MODEL     default meta-llama/Llama-3.1-8B-Instruct
+  LLM_API_KEY   API key (Groq: gsk_...)              no key -> rule-based
+  LLM_BASE_URL  default https://api.groq.com/openai/v1
+  LLM_MODEL     default openai/gpt-oss-120b
 
 Privacy: only check names, details and costs are sent. Resource IDs and the
 account ID never leave the machine.
@@ -16,11 +16,12 @@ import os
 import urllib.error
 import urllib.request
 
+from . import __version__
 from .report import CHECK_TITLES, total_monthly
 from .scanners import Finding
 
-DEFAULT_BASE_URL = "https://router.huggingface.co/v1"
-DEFAULT_MODEL = "meta-llama/Llama-3.1-8B-Instruct"
+DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
+DEFAULT_MODEL = "openai/gpt-oss-120b"
 
 
 def rule_based_summary(findings: list[Finding]) -> str:
@@ -60,18 +61,28 @@ def summarize(findings: list[Finding]) -> tuple[str, str]:
     body = json.dumps({
         "model": model,
         "messages": [{"role": "user", "content": _prompt(findings)}],
-        "max_tokens": 400,
+        # Room for reasoning models (gpt-oss "thinks" before answering, and
+        # those tokens count too); the prompt still asks for a short answer.
+        "max_tokens": 1000,
         "temperature": 0.2,
     }).encode()
     req = urllib.request.Request(
         f"{base}/chat/completions",
         data=body,
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        headers={
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+            # Groq sits behind Cloudflare, which blocks Python's default
+            # "Python-urllib" user agent (HTTP 403, "error code: 1010").
+            "User-Agent": f"aws-cost-detective/{__version__}",
+        },
     )
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
-            text = json.load(resp)["choices"][0]["message"]["content"].strip()
-        return text, f"AI ({model})"
+            text = (json.load(resp)["choices"][0]["message"].get("content") or "").strip()
+        if text:
+            return text, f"AI ({model})"
+        note = "empty reply (token limit reached?)"
     except urllib.error.HTTPError as exc:  # the API answered with an error: say which
         reason = exc.read().decode(errors="replace")[:200]
         note = f"HTTP {exc.code}: {reason}"

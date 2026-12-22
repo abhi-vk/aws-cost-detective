@@ -28,7 +28,7 @@ AWS STS ──► role cost-detective-readonly (Describe* + GetMetricStatistics 
 python -m detective
    ├─ scanners.py  read-only boto3 calls: EC2, EBS, EIP, snapshots, CloudWatch
    ├─ pricing.py   $/month estimate per finding
-   ├─ ai.py        summary from an LLM (Groq, Hugging Face: any OpenAI-compatible API)
+   ├─ ai.py        summary from an LLM (default Groq gpt-oss-120b; any OpenAI-compatible API)
    │               └─ no key / API down → rule-based summary, the report still works
    └─ report.py    report.md + report.json
    ▼
