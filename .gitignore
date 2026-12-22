@@ -6,3 +6,4 @@ report.json
 .terraform/
 *.tfstate
 *.tfstate.*
+.env

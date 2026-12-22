@@ -5,7 +5,7 @@ import sys
 
 import boto3
 
-from . import ai, report, scanners
+from . import ai, dotenv, report, scanners
 
 
 def main(argv=None) -> int:
@@ -16,6 +16,7 @@ def main(argv=None) -> int:
     p.add_argument("--fail-over", type=float, metavar="USD",
                    help="exit 1 if estimated waste is above this many $/month (for CI alerts)")
     args = p.parse_args(argv)
+    dotenv.load()  # local .env, if there is one
 
     session = boto3.Session(region_name=args.region)
     account = session.client("sts").get_caller_identity()["Account"]
